@@ -183,82 +183,83 @@ public class JPAWeblogEntryManagerImpl implements WeblogEntryManager {
     @Override
     public void saveWeblogEntry(WeblogEntry entry) throws WebloggerException {
 
+        ensureRequiredFields(entry);
+        updatePublicationStatus(entry);
+        updateEntryTags(entry);
+
+        entry.setUpdateTime(new Timestamp(new Date().getTime()));
+
+        this.strategy.store(entry);
+
+        if (entry.isPublished()) {
+            roller.getWeblogManager().saveWeblog(entry.getWebsite());
+        }
+        
+    }
+
+    private void ensureRequiredFields(WeblogEntry entry)
+            throws WebloggerException {
+
         if (entry.getCategory() == null) {
-            // Entry is invalid without category, so use weblog client cat
             WeblogCategory cat = entry.getWebsite().getBloggerCategory();
+
             if (cat == null) {
-                // Still no category, so use first one found
-                cat = entry.getWebsite().getWeblogCategories().iterator().next();
+                cat = entry.getWebsite().getWeblogCategories()
+                        .iterator().next();
             }
+
             entry.setCategory(cat);
         }
 
-        // Entry is invalid without local. if missing use weblog default
         if (entry.getLocale() == null) {
             entry.setLocale(entry.getWebsite().getLocale());
         }
-        
+
         if (entry.getAnchor() == null || entry.getAnchor().isBlank()) {
             entry.setAnchor(this.createAnchor(entry));
         }
-        
-        // if the entry was published to future, set status as SCHEDULED
-        // we only consider an entry future published if it is scheduled
-        // more than 1 minute into the future; decide this before updating the
-        // tag aggregates so a scheduled entry's tags are not counted early
+    }
+
+    private void updatePublicationStatus(WeblogEntry entry) {
         if (PubStatus.PUBLISHED.equals(entry.getStatus()) &&
                 entry.getPubTime().after(new Date(System.currentTimeMillis() + RollerConstants.MIN_IN_MS))) {
             entry.setStatus(PubStatus.SCHEDULED);
         }
-        
-        // tag aggregates count only published entries, so that tag cloud
-        // counts match published articles. getRefreshAggregates() means the
-        // entry is entering or leaving PUBLISHED with this save.
+    }
+
+    private void updateEntryTags(WeblogEntry entry) throws WebloggerException {
+
         if (entry.getRefreshAggregates()) {
             if (entry.isPublished()) {
-                // the entry wasn't published before, so none of its tags were
-                // counted; count the tags it has now
                 for (WeblogEntryTag tag : entry.getTags()) {
                     updateTagCount(tag.getName(), entry.getWebsite(), 1);
                 }
             } else {
-                // the entry was published before: uncount the tags it had
-                // then, which are its current tags less the ones just added
-                // plus the ones just removed
                 for (WeblogEntryTag tag : entry.getTags()) {
                     if (!entry.getAddedTags().contains(tag)) {
                         updateTagCount(tag.getName(), entry.getWebsite(), -1);
                     }
                 }
+
                 for (WeblogEntryTag tag : entry.getRemovedTags()) {
                     updateTagCount(tag.getName(), entry.getWebsite(), -1);
                 }
             }
+
             for (WeblogEntryTag tag : entry.getRemovedTags()) {
                 this.strategy.remove(tag);
             }
         } else {
             if (entry.isPublished()) {
-                // only new tags need to be incremented
                 for (WeblogEntryTag tag : entry.getAddedTags()) {
                     updateTagCount(tag.getName(), entry.getWebsite(), 1);
                 }
             }
+
             for (WeblogEntryTag tag : entry.getRemovedTags()) {
                 removeWeblogEntryTag(tag);
             }
         }
-
-        // Store value object (creates new or updates existing)
-        entry.setUpdateTime(new Timestamp(new Date().getTime()));
-        
-        this.strategy.store(entry);
-        
-        // update weblog last modified date.  date updated by saveWebsite()
-        if(entry.isPublished()) {
-            roller.getWeblogManager().saveWeblog(entry.getWebsite());
-        }
-        
     }
     
     /**
