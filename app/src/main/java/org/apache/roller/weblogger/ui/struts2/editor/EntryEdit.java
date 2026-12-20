@@ -191,31 +191,53 @@ public final class EntryEdit extends UIAction {
         if (writeDenied) {
             return DENIED;
         }
+
         if (!requireEntry()) {
             return INPUT;
         }
-        if (getActionWeblog().hasUserPermission(
-                getAuthenticatedUser(), WeblogPermission.POST)) {
-            Timestamp pubTime = getBean().getPubTime(getLocale(),
-                    getActionWeblog().getTimeZoneInstance());
-            if (pubTime != null && pubTime.after(
-                    new Date(System.currentTimeMillis() + RollerConstants.MIN_IN_MS))) {
-                getBean().setStatus(PubStatus.SCHEDULED.name());
-                if (entry.isPublished()) {
-                    // entry went from published to scheduled, need to reduce tag aggregates
-                    entry.setRefreshAggregates(true);
-                }
-            } else {
-                getBean().setStatus(PubStatus.PUBLISHED.name());
-                if (getBean().getId() != null && !entry.isPublished()) {
-                    // if not a new add, need to add tags to aggregates
-                    entry.setRefreshAggregates(true);
-                }
-            }
-        } else {
+
+        if (!canPublishWithRole()) {
             getBean().setStatus(PubStatus.PENDING.name());
+            return save();
         }
+
+        if (isScheduledPublication()) {
+            schedulePublication();
+        } else {
+            publishImmediately();
+        }
+
         return save();
+    }
+
+    private boolean canPublishWithRole() {
+        return getActionWeblog().hasUserPermission(
+                getAuthenticatedUser(), WeblogPermission.POST);
+    }
+
+    private boolean isScheduledPublication() {
+        Timestamp pubTime = getBean().getPubTime(
+                getLocale(),
+                getActionWeblog().getTimeZoneInstance());
+
+        return pubTime != null && pubTime.after(
+                new Date(System.currentTimeMillis() + RollerConstants.MIN_IN_MS));
+    }
+
+    private void schedulePublication() {
+        getBean().setStatus(PubStatus.SCHEDULED.name());
+
+        if (entry.isPublished()) {
+            entry.setRefreshAggregates(true);
+        }
+    }
+
+    private void publishImmediately() {
+        getBean().setStatus(PubStatus.PUBLISHED.name());
+
+        if (getBean().getId() != null && !entry.isPublished()) {
+            entry.setRefreshAggregates(true);
+        }
     }
 
     /**
