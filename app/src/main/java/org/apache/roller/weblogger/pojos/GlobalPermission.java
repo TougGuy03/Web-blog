@@ -100,39 +100,34 @@ public class GlobalPermission extends RollerPermission {
             return false;
         }
         if (perm instanceof WeblogPermission) {
-            if (hasAction(ADMIN)) {
-                // admin implies all other permissions
-                return true;                
-            } 
-        } else if (perm instanceof RollerPermission) {
-            RollerPermission rperm = (RollerPermission)perm;            
-            if (hasAction(ADMIN)) {
-                // admin implies all other permissions
-                return true;
-                
-            } else if (hasAction(WEBLOG)) {
-                // Best we've got is WEBLOG, so make sure perm doesn't specify ADMIN
-                for (String action : rperm.getActionsAsList()) {
-                    if (action.equals(ADMIN)) {
-                        return false;
-                    }
-                }
-                
-            } else if (hasAction(LOGIN)) {
-                // Best we've got is LOGIN, so make sure perm doesn't specify anything else
-                for (String action : rperm.getActionsAsList()) {
-                    if (action.equals(WEBLOG)) {
-                        return false;
-                    }
-                    if (action.equals(ADMIN)) {
-                        return false;
-                    }
-                }
-            }
+            return hasAction(ADMIN);
+        }
+
+        if (!(perm instanceof RollerPermission)) {
+            return false;
+        }
+
+
+        RollerPermission rperm = (RollerPermission) perm;
+        if (hasAction(ADMIN)) {
+            // admin implies all other permissions
+            return true;
+
+        }
+        if (hasAction(WEBLOG)) {
+            // Best we've got is WEBLOG, so make sure perm doesn't specify ADMIN
+            return !rperm.getActionsAsList().contains(ADMIN);
+        }
+
+        if (hasAction(LOGIN)) {
+            // Best we've got is LOGIN, so make sure perm doesn't specify anything else
+            return !(rperm.getActionsAsList().contains(ADMIN))
+                    && !(rperm.getActionsAsList().contains(WEBLOG));
+        }
             return true;
         }
-        return false;
-    }
+
+
     
     private boolean actionImplies(String action1, String action2) {
         return action1.equals(ADMIN) || (action1.equals(WEBLOG) && action2.equals(LOGIN));
